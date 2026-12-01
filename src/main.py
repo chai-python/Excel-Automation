@@ -109,3 +109,30 @@ for product, sales in sales_by_product.items():
     print(f"{product}: {sales:,}円")
 print("==== 総売上金額 ====")
 print(f"{total_sales:,}円")
+
+#処理サマリー
+summary = pd.DataFrame({
+    "項目": [
+        "処理ファイル数",
+        "総データ件数",
+        "正常データ件数",
+        "異常データ件数",
+        "返品候補件数",
+        "正常売上金額"
+    ],
+    "結果": [
+        len(excel_files),
+        len(df),
+        len(normal_data),
+        len(abnormal_data),
+        len(return_data),
+        total_sales
+    ]
+})
+#レポート生成
+sales_report = sales_by_product.reset_index()
+with pd.ExcelWriter("output/sales_report.xlsx",engine="openpyxl")as writer:
+    sales_report.to_excel(writer,sheet_name="売上集計",index=False)
+    abnormal_data.to_excel(writer,sheet_name="異常データ",index=False)
+    return_data.to_excel(writer,sheet_name="返品候補",index=False)
+    summary.to_excel(writer,sheet_name="処理サマリー",index=False)
