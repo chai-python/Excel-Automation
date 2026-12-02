@@ -1,5 +1,7 @@
 import pandas as pd
+import unicodedata
 from pathlib import Path
+from openpyxl import load_workbook
 data_dir = Path("data")
 excel_files = [
     file for file in data_dir.glob("*.xlsx")
@@ -136,3 +138,28 @@ with pd.ExcelWriter("output/sales_report.xlsx",engine="openpyxl")as writer:
     abnormal_data.to_excel(writer,sheet_name="異常データ",index=False)
     return_data.to_excel(writer,sheet_name="返品候補",index=False)
     summary.to_excel(writer,sheet_name="処理サマリー",index=False)
+
+wb=load_workbook("output/sales_report.xlsx")
+for ws in wb.worksheets:
+    print(ws.title)
+
+    for column in ws.columns:
+        max_length = 0
+        column_letter = column[0].column_letter
+
+        for cell in column:
+            if cell.value is not None:
+                length = 0
+                for char in str(cell.value):
+                    if unicodedata.east_asian_width(char) in ("W", "F"):
+                        length += 2
+                    else:
+                        length += 1
+
+                if length > max_length:
+                    max_length = length
+
+        ws.column_dimensions[column_letter].width = max_length + 2
+
+wb.save("output/sales_report.xlsx")
+
