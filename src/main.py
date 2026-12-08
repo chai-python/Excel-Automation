@@ -141,6 +141,20 @@ with pd.ExcelWriter("output/sales_report.xlsx",engine="openpyxl")as writer:
 
 wb=load_workbook("output/sales_report.xlsx")
 for ws in wb.worksheets:
+    for column in ws.columns:
+        if column[0].value == "販売日":
+            for cell in column[1:]:
+                cell.number_format = "yyyy-mm-dd"
+        elif column[0].value in ("単価", "売上金額"):
+            for cell in column[1:]:
+                cell.number_format = "#,##0.00"
+
+ws = wb["処理サマリー"]
+for row in ws.rows:
+    if row[0].value == "正常売上金額":
+        row[1].number_format = "#,##0.00"
+
+for ws in wb.worksheets:
     print(ws.title)
 
     for column in ws.columns:
@@ -149,8 +163,13 @@ for ws in wb.worksheets:
 
         for cell in column:
             if cell.value is not None:
+                if cell.number_format == "#,##0.00" and isinstance(cell.value,(int,float)):
+                    display_text = f"{cell.value:,.2f}"
+                else:
+                    display_text = str(cell.value)
+                
                 length = 0
-                for char in str(cell.value):
+                for char in display_text:
                     if unicodedata.east_asian_width(char) in ("W", "F"):
                         length += 2
                     else:
@@ -162,4 +181,3 @@ for ws in wb.worksheets:
         ws.column_dimensions[column_letter].width = max_length + 2
 
 wb.save("output/sales_report.xlsx")
-
