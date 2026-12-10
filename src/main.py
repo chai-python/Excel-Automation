@@ -2,6 +2,7 @@ import pandas as pd
 import unicodedata
 from pathlib import Path
 from openpyxl import load_workbook
+from openpyxl.chart import BarChart, Reference
 data_dir = Path("data")
 excel_files = [
     file for file in data_dir.glob("*.xlsx")
@@ -107,6 +108,7 @@ else :
 total_sales=normal_data["売上金額"].sum()
 print("==== 商品別売上集計 ====")
 sales_by_product = normal_data.groupby("商品名")["売上金額"].sum()
+sales_by_product = sales_by_product.sort_values(ascending=False)
 for product, sales in sales_by_product.items():
     print(f"{product}: {sales:,}円")
 print("==== 総売上金額 ====")
@@ -180,4 +182,37 @@ for ws in wb.worksheets:
 
         ws.column_dimensions[column_letter].width = max_length + 2
 
+# グラフ
+ws = wb["売上集計"]
+if ws.max_row>1:
+    categories = Reference(
+        ws,
+        min_col=1,
+        max_col=1,
+        min_row=2,
+        max_row=ws.max_row
+    )
+
+    data = Reference(
+        ws,
+        min_col=2,
+        max_col=2,
+        min_row=1,
+        max_row=ws.max_row
+    )
+    chart = BarChart()
+    chart.add_data(data, titles_from_data=True)
+    chart.set_categories(categories)
+
+    chart.title = "商品別売上金額（円）"
+    chart.title.overlay = False
+    chart.x_axis.title = None
+    chart.y_axis.title = None
+    chart.legend = None
+
+    chart.x_axis.delete = False
+    chart.y_axis.delete = False
+    chart.width = 20
+    chart.height = 12
+    ws.add_chart(chart, "D2")
 wb.save("output/sales_report.xlsx")
