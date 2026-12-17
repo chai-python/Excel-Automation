@@ -3,6 +3,7 @@ import unicodedata
 from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.chart import BarChart, Reference
+from datetime import datetime
 data_dir = Path("data")
 excel_files = [
     file for file in data_dir.glob("*.xlsx")
@@ -134,14 +135,28 @@ summary = pd.DataFrame({
     ]
 })
 #レポート生成
+now = datetime.now()
+timestamp = now.strftime("%Y%m%d_%H%M%S")
+filename = f"sales_report_{timestamp}.xlsx"
+
+output_dir = Path("output")
+output_dir.mkdir(parents=True, exist_ok=True)
+output_path = output_dir / filename
+
+counter = 1
+while output_path.exists():
+    filename = f"sales_report_{timestamp}_{counter}.xlsx"
+    output_path = output_dir / filename
+    counter += 1
+
 sales_report = sales_by_product.reset_index()
-with pd.ExcelWriter("output/sales_report.xlsx",engine="openpyxl")as writer:
+with pd.ExcelWriter(output_path,engine="openpyxl")as writer:
     sales_report.to_excel(writer,sheet_name="売上集計",index=False)
     abnormal_data.to_excel(writer,sheet_name="異常データ",index=False)
     return_data.to_excel(writer,sheet_name="返品候補",index=False)
     summary.to_excel(writer,sheet_name="処理サマリー",index=False)
 
-wb=load_workbook("output/sales_report.xlsx")
+wb=load_workbook(output_path)
 for ws in wb.worksheets:
     for column in ws.columns:
         if column[0].value == "販売日":
@@ -215,4 +230,5 @@ if ws.max_row>1:
     chart.width = 20
     chart.height = 12
     ws.add_chart(chart, "D2")
-wb.save("output/sales_report.xlsx")
+wb.save(output_path)
+print(f"レポートを保存しました：{output_path}")
