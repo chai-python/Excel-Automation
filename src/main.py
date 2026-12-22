@@ -4,6 +4,24 @@ from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.chart import BarChart, Reference
 from datetime import datetime
+
+def generate_output_path(output_dir):
+    now = datetime.now()
+    # timestamp = now.strftime("%Y%m%d_%H%M%S")
+    timestamp = "20261222_000000"
+    filename = f"sales_report_{timestamp}.xlsx"
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / filename
+
+    counter = 1
+    while output_path.exists():
+        filename = f"sales_report_{timestamp}_{counter}.xlsx"
+        output_path = output_dir / filename
+        counter += 1
+
+    return output_path
+
 data_dir = Path("data")
 excel_files = [
     file for file in data_dir.glob("*.xlsx")
@@ -135,19 +153,7 @@ summary = pd.DataFrame({
     ]
 })
 #レポート生成
-now = datetime.now()
-timestamp = now.strftime("%Y%m%d_%H%M%S")
-filename = f"sales_report_{timestamp}.xlsx"
-
-output_dir = Path("output")
-output_dir.mkdir(parents=True, exist_ok=True)
-output_path = output_dir / filename
-
-counter = 1
-while output_path.exists():
-    filename = f"sales_report_{timestamp}_{counter}.xlsx"
-    output_path = output_dir / filename
-    counter += 1
+output_path = generate_output_path(Path("output"))
 
 sales_report = sales_by_product.reset_index()
 with pd.ExcelWriter(output_path,engine="openpyxl")as writer:
