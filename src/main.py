@@ -7,8 +7,7 @@ from datetime import datetime
 
 def generate_output_path(output_dir):
     now = datetime.now()
-    # timestamp = now.strftime("%Y%m%d_%H%M%S")
-    timestamp = "20261222_000000"
+    timestamp = now.strftime("%Y%m%d_%H%M%S")
     filename = f"sales_report_{timestamp}.xlsx"
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -22,40 +21,55 @@ def generate_output_path(output_dir):
 
     return output_path
 
+def load_excel_data(data_dir, required_columns):
+    excel_files = [
+        file for file in data_dir.glob("*.xlsx")
+        if not file.name.startswith("~$")
+    ]
+
+    if not excel_files:
+        print("Excelファイルが見つかりません。")
+        raise SystemExit(1)
+
+    dataframes = []
+
+    for file in excel_files:
+        try:
+            df = pd.read_excel(file)
+        except Exception as e:
+            print("Excelファイルの読み込みに失敗しました。")
+            print("ファイル名：", file.name)
+            print(e)
+            raise SystemExit(1)
+
+        actual_columns = df.columns
+        missing_columns = []
+
+        for column in required_columns:
+            if column not in actual_columns:
+                missing_columns.append(column)
+
+        if missing_columns:
+            print("ファイル名：", file.name)
+            print("必須列が不足しています。")
+            for column in missing_columns:
+                print("不足している列: ", column)
+            raise SystemExit(1)
+        else:
+            print("必須列はすべて揃っています。")
+
+        df["元ファイル名"] = file.name
+        dataframes.append(df)
+
+    df = pd.concat(dataframes, ignore_index=True)
+
+    return df, len(excel_files)
+
 data_dir = Path("data")
-excel_files = [
-    file for file in data_dir.glob("*.xlsx")
-    if not file.name.startswith("~$")
-]
-if not excel_files:
-    print("Excelファイルが見つかりません。")
-    raise SystemExit(1)
 required_columns = ["商品名", "数量", "単価"]
-dataframes = []
-for file in excel_files:
-    try:
-        df = pd.read_excel(file)
-    except Exception as e:
-        print("Excelファイルの読み込みに失敗しました。")
-        print("ファイル名：", file.name)
-        print(e)
-        raise SystemExit(1)
-    actual_columns=df.columns
-    missing_columns=[]
-    for column in required_columns:
-        if column not in actual_columns:
-            missing_columns.append(column)
-    if missing_columns:
-        print("ファイル名：", file.name)
-        print("必須列が不足しています。")
-        for column in missing_columns:
-            print("不足している列: ", column)
-        raise SystemExit(1)
-    else:
-        print("必須列はすべて揃っています。")
-    df["元ファイル名"]=file.name
-    dataframes.append(df)
-df = pd.concat(dataframes, ignore_index=True)
+
+df, file_count = load_excel_data(data_dir, required_columns)
+
 quantity_numeric = pd.to_numeric(df["数量"], errors="coerce")
 price_numeric = pd.to_numeric(df["単価"], errors="coerce")
 
@@ -144,7 +158,7 @@ summary = pd.DataFrame({
         "正常売上金額"
     ],
     "結果": [
-        len(excel_files),
+        file_count,
         len(df),
         len(normal_data),
         len(abnormal_data),
