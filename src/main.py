@@ -65,57 +65,76 @@ def load_excel_data(data_dir, required_columns):
 
     return df, len(excel_files)
 
+def validate_data(df):
+    quantity_numeric = pd.to_numeric(df["数量"], errors="coerce")
+    price_numeric = pd.to_numeric(df["単価"], errors="coerce")
+
+    # 異常判断
+    quantity_invalid = (df["数量"].notna()) & (quantity_numeric.isna())
+    price_invalid = (df["単価"].notna()) & (price_numeric.isna())
+
+    quantity_missing = df["数量"].isna()
+    price_missing = df["単価"].isna()
+    product_missing = df["商品名"].isna()
+
+    quantity_out_of_range = quantity_numeric == 0
+    price_out_of_range = price_numeric <= 0
+
+    abnormal_mask = (
+        quantity_invalid | price_invalid |
+        quantity_missing | price_missing |
+        product_missing | quantity_out_of_range |
+        price_out_of_range
+    )
+
+    missing_values = df.isnull().sum()
+    total_missing = missing_values.sum()
+
+    return_mask = (quantity_numeric < 0) & (~abnormal_mask)
+
+    df["売上金額"] = quantity_numeric * price_numeric
+    df["異常理由"] = ""
+
+    df.loc[quantity_missing, "異常理由"] += "数量の欠損;"
+    df.loc[price_missing, "異常理由"] += "単価の欠損;"
+    df.loc[product_missing, "異常理由"] += "商品名の欠損;"
+    df.loc[quantity_invalid, "異常理由"] += "数量が数値ではない;"
+    df.loc[price_invalid, "異常理由"] += "単価が数値ではない;"
+    df.loc[quantity_out_of_range, "異常理由"] += "数量が0;"
+    df.loc[price_out_of_range, "異常理由"] += "単価が0以下;"
+
+    df["異常理由"] = df["異常理由"].str.rstrip(";")
+
+    abnormal_data = df[abnormal_mask]
+    normal_data = df[~abnormal_mask & ~return_mask]
+    return_data = df[return_mask]
+
+    return df, abnormal_data, normal_data, return_data, missing_values, total_missing
+
+def calculate_sales(normal_data):
+    total_sales = normal_data["売上金額"].sum()
+    sales_by_product = normal_data.groupby("商品名")["売上金額"].sum()
+    sales_by_product = sales_by_product.sort_values(ascending=False)
+    return total_sales, sales_by_product
+
+def create_summary(file_count, df, normal_data, abnormal_data, return_data, total_sales):
+    summary = pd.DataFrame({
+        "項目": ["処理ファイル数", "総データ件数",
+                "正常データ件数", "異常データ件数",
+                "返品候補件数", "正常売上金額"],
+        "結果": [file_count, len(df), len(normal_data),
+                len(abnormal_data), len(return_data),
+                total_sales]
+    })
+    return summary
+
 data_dir = Path("data")
 required_columns = ["商品名", "数量", "単価"]
 
 df, file_count = load_excel_data(data_dir, required_columns)
 
-quantity_numeric = pd.to_numeric(df["数量"], errors="coerce")
-price_numeric = pd.to_numeric(df["単価"], errors="coerce")
+df, abnormal_data, normal_data, return_data, missing_values, total_missing = validate_data(df)
 
-#異常判断
-quantity_invalid=(df["数量"].notna()) & (quantity_numeric.isna())
-price_invalid=(df["単価"].notna()) & (price_numeric.isna())
-quantity_missing=df["数量"].isna()
-price_missing=df["単価"].isna()
-product_missing=df["商品名"].isna()
-
-quantity_out_of_range=quantity_numeric==0
-price_out_of_range=price_numeric<=0
-
-
-abnormal_mask=(
-    quantity_invalid 
-    | price_invalid 
-    | quantity_missing 
-    | price_missing 
-    | product_missing
-    | quantity_out_of_range
-    | price_out_of_range
-)
-
-missing_values = df.isnull().sum()
-total_missing=missing_values.sum()
-
-return_mask=(quantity_numeric<0) & (~abnormal_mask)
-
-df["売上金額"] = quantity_numeric * price_numeric
-df["異常理由"] = ""
-df.loc[quantity_missing,"異常理由"] += "数量の欠損;"
-df.loc[price_missing,"異常理由"] += "単価の欠損;"
-df.loc[product_missing,"異常理由"] += "商品名の欠損;"
-df.loc[quantity_invalid,"異常理由"] += "数量が数値ではない;"
-df.loc[price_invalid,"異常理由"] += "単価が数値ではない;"
-df.loc[quantity_out_of_range,"異常理由"] += "数量が0;"
-df.loc[price_out_of_range,"異常理由"] += "単価が0以下;"
-
-df["異常理由"]=df["異常理由"].str.rstrip(";")
-
-
-
-abnormal_data=df[abnormal_mask]
-normal_data = df[~abnormal_mask & ~return_mask]
-return_data=df[return_mask]
 if abnormal_data.empty:
     print("異常データはありません。")
 else:
@@ -138,34 +157,19 @@ else :
         if values>0:
             print(f"{missing}: {values}件")
 
-total_sales=normal_data["売上金額"].sum()
+total_sales, sales_by_product = calculate_sales(normal_data)
+
 print("==== 商品別売上集計 ====")
-sales_by_product = normal_data.groupby("商品名")["売上金額"].sum()
-sales_by_product = sales_by_product.sort_values(ascending=False)
+
 for product, sales in sales_by_product.items():
     print(f"{product}: {sales:,}円")
+
 print("==== 総売上金額 ====")
 print(f"{total_sales:,}円")
 
-#処理サマリー
-summary = pd.DataFrame({
-    "項目": [
-        "処理ファイル数",
-        "総データ件数",
-        "正常データ件数",
-        "異常データ件数",
-        "返品候補件数",
-        "正常売上金額"
-    ],
-    "結果": [
-        file_count,
-        len(df),
-        len(normal_data),
-        len(abnormal_data),
-        len(return_data),
-        total_sales
-    ]
-})
+# 処理サマリー
+summary = create_summary(file_count, df, normal_data, abnormal_data, return_data, total_sales)
+
 #レポート生成
 output_path = generate_output_path(Path("output"))
 
